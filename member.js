@@ -1,7 +1,7 @@
 (function () {
   const { store, esc, toast } = Core, $ = id => document.getElementById(id);
   const code = Core.cleanCode(location.hash.slice(1));
-  if (code.length !== 6) { location.replace('index.html'); return; }
+  if (code.length !== 8) { location.replace('index.html'); return; }
   addEventListener('hashchange', () => location.reload());
 
   let scale = store.get('mscale', 1), song = '', next = null;
@@ -27,27 +27,22 @@
   $('up').onclick = () => size(.1); $('dn').onclick = () => size(-.1);
   addEventListener('resize', () => Core.fit($('sheet'), scale));
 
-  // The lead sends its state every 3 s. If it goes quiet, reconnect; the last
-  // song stays on screen meanwhile.
-  let peer, heard = 0, tried = 0;
-  const status = ok => { $('stat').textContent = ok ? 'Live' : song ? 'Reconnecting...' : 'Connecting...'; $('stat').className = ok ? '' : 'bad'; };
-  function connect() {
-    tried = Date.now();
-    if (peer) peer.destroy();
-    const p = peer = new Peer();
-    p.on('open', () => {
-      const c = p.connect(Core.PREFIX + code, { reliable: true });
-      c.on('data', d => { if (p !== peer) return; heard = Date.now(); status(true); show(d); });
-      c.on('close', () => { if (p === peer) { heard = 0; status(false); } });
-    });
-    p.on('error', e => { if (p === peer && e.type === 'peer-unavailable') { $('stat').textContent = 'Lead is not online'; $('stat').className = 'bad'; } });
+  // The lead repeats its state every few seconds. If it goes quiet the last song
+  // stays on screen and the status says why.
+  const id = Core.newCode() + Core.newCode(), t0 = Date.now();
+  let bus = null, up = 0, heard = 0, seq = 0;
+  function status() {
+    const live = up && Date.now() - heard < 10000;
+    $('stat').textContent = live ? 'Live' : !up ? (Date.now() - t0 < 6000 ? 'Connecting...' : 'No connection') : Date.now() - t0 < 6000 ? 'Connecting...' : 'Lead is not online';
+    $('stat').className = live ? '' : 'bad';
   }
-  setInterval(() => {
-    const now = Date.now();
-    if (now - heard < 9000) return;
-    if (heard) status(false);
-    if (now - tried > 10000) connect();
-  }, 1000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - heard > 9000 && Date.now() - tried > 3000) connect(); });
-  connect(); Core.keepAwake();
+  const hello = () => { if (bus && up) bus.send('here', { id }); };
+  Sync.open(code, {
+    listen: ['state'],
+    onLink: n => { up = n; status(); hello(); },
+    onMessage: (ch, s) => { if (!(s.seq >= seq)) return; seq = s.seq; heard = Date.now(); status(); show(s); }
+  }).then(b => { bus = b; hello(); });
+  setInterval(() => { status(); hello(); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { status(); hello(); } });
+  Core.keepAwake();
 })();

@@ -1,6 +1,5 @@
 // Shared by the lead and member pages. No DOM access at load, so Node can test it.
 (function (root) {
-  const PREFIX = 'svse-chords-';
   const HEAD = /^\s*(?:\d+\.\s*)?(.+?)\s*\(([A-G][#b]?m?)\)\s*$/;
   const esc = s => s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
@@ -41,9 +40,9 @@
 
   function newCode() {
     const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    return [...crypto.getRandomValues(new Uint8Array(6))].map(n => abc[n % abc.length]).join('');
+    return [...crypto.getRandomValues(new Uint8Array(8))].map(n => abc[n % abc.length]).join('');
   }
-  const cleanCode = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const cleanCode = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('bc-' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -64,6 +63,6 @@
     document.addEventListener('click', ask, { once: true });
   }
 
-  const api = { PREFIX, esc, kind, parseSong, parseLibrary, sheetHtml, fit, newCode, cleanCode, store, toast, keepAwake };
+  const api = { esc, kind, parseSong, parseLibrary, sheetHtml, fit, newCode, cleanCode, store, toast, keepAwake };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

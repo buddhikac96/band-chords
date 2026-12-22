@@ -1,6 +1,6 @@
 (function () {
   const { store, esc, toast } = Core, $ = id => document.getElementById(id);
-  const code = store.get('room', null) || Core.newCode();
+  const old = store.get('room', ''), code = old.length === 8 ? old : Core.newCode();
   store.set('room', code);
 
   let songs = store.get('songs', null) || SAMPLE_SONGS;
@@ -10,13 +10,15 @@
   const known = list => (list || []).filter(byTitle);
   let cur = byTitle(saved.cur) ? saved.cur : songs[0].title;
   let queue = known(saved.queue), past = known(saved.past);
-  const conns = new Set();
 
-  // Members only ever receive this. Nothing a member sends is read, so only
-  // the lead can change the song or the queue.
-  const state = () => ({ v: 1, song: byTitle(cur), next: queue.slice(0, 3).map(t => ({ title: t, key: byTitle(t).key })) });
-  const send = c => { try { if (c.open) c.send(state()); } catch { /* dropped; the heartbeat retries */ } };
-  const broadcast = () => conns.forEach(send);
+  // Members send only "I am here" with a random id. Songs and queue flow one way.
+  const sid = Date.now(), seen = new Map();
+  let bus = null, active = true, seq = 0, sentAt = 0;
+  function broadcast() {
+    if (!bus || !active) return;
+    sentAt = Date.now(); seq = Math.max(seq + 1, sentAt);
+    bus.send('state', { sid, seq, song: byTitle(cur), next: queue.slice(0, 3).map(t => ({ title: t, key: byTitle(t).key })) });
+  }
 
   function changed() { store.set('set', { cur, queue, past: past.slice(-50) }); draw(); broadcast(); }
 
@@ -93,28 +95,21 @@
   $('close').onclick = () => $('dlg').close();
 
   // ---- connections
-  const count = () => { $('join').textContent = 'Members: ' + conns.size; };
-  let peer, wait;
-  const retry = (fn, ms) => { clearTimeout(wait); wait = setTimeout(fn, ms); };
-  function start() {
-    if (peer) peer.destroy();
-    peer = new Peer(Core.PREFIX + code);
-    peer.on('open', () => { $('net').textContent = 'Ready'; });
-    peer.on('connection', c => {
-      const drop = () => { conns.delete(c); count(); };
-      c.on('open', () => { conns.add(c); count(); send(c); });
-      c.on('close', drop); c.on('error', drop);
-    });
-    peer.on('disconnected', () => { if (!peer.destroyed) { $('net').textContent = 'Reconnecting...'; retry(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000); } });
-    peer.on('error', e => {
-      if (e.type === 'unavailable-id') { $('net').textContent = 'Lead page open elsewhere?'; retry(start, 5000); }
-      else if (e.type !== 'peer-unavailable') { $('net').textContent = 'Reconnecting...'; retry(() => { if (peer.destroyed) start(); else if (peer.disconnected) peer.reconnect(); }, 3000); }
-    });
-  }
-  setInterval(() => {
-    conns.forEach(c => { const s = c.peerConnection && c.peerConnection.connectionState; if (!c.open || s === 'failed' || s === 'closed') { conns.delete(c); c.close(); } });
-    count(); broadcast();
-  }, 3000);
+  let up = 0;
+  const count = () => { const now = Date.now(); seen.forEach((t, id) => { if (now - t > 14000) seen.delete(id); }); $('join').textContent = 'Members: ' + seen.size; };
+  const net = () => { $('net').textContent = !active ? 'Lead is open in another tab' : up ? 'Ready' : 'No connection'; };
+  Sync.open(code, {
+    listen: ['here', 'state'],
+    onLink: n => { up = n; net(); if (n) broadcast(); },
+    onMessage: (ch, m) => {
+      if (ch === 'state') { if (m.sid > sid && active) { active = false; net(); } return; }
+      if (typeof m.id !== 'string' || m.id.length > 40) return;
+      const fresh = !seen.has(m.id); seen.set(m.id, Date.now()); count();
+      // Answering here keeps members live even when this tab's timers are slowed.
+      if (fresh || Date.now() - sentAt > 2500) broadcast();
+    }
+  }).then(b => { bus = b; broadcast(); });
+  setInterval(() => { count(); if (Date.now() - sentAt > 2500) broadcast(); }, 3000);
 
-  draw(); start(); Core.keepAwake();
+  draw(); Core.keepAwake();
 })();
