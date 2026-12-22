@@ -87,7 +87,7 @@
   };
 
   // ---- join dialog
-  const url = new URL('member.html#' + code, location.href).href;
+  const url = new URL(`member.html?v=${Core.VERSION}#${code}`, location.href).href;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
   $('code').textContent = code; $('url').textContent = url;

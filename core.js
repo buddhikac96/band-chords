@@ -1,6 +1,9 @@
 // Shared by the lead and member pages. No DOM access at load, so Node can test it.
 (function (root) {
   const HEAD = /^\s*(?:\d+\.\s*)?(.+?)\s*\(([A-G][#b]?m?)\)\s*$/;
+  // Raise with every release, together with ?v= in the HTML files. It is part of the
+  // join link, so phones never open an older cached member page.
+  const VERSION = 3;
   const esc = s => s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
 
@@ -63,6 +66,6 @@
     document.addEventListener('click', ask, { once: true });
   }
 
-  const api = { esc, kind, parseSong, parseLibrary, sheetHtml, fit, newCode, cleanCode, store, toast, keepAwake };
+  const api = { VERSION, esc, kind, parseSong, parseLibrary, sheetHtml, fit, newCode, cleanCode, store, toast, keepAwake };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
