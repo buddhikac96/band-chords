@@ -14,3 +14,8 @@ carries the key. Without it the app shows placeholder sheets. The lead can also
 load a book from a file (Members > Import songs).
 
 Libraries in `vendor/`: MQTT.js and qrcode-generator, both MIT.
+
+## Transpose
+
+The lead's `-` and `+` buttons move the current song by one semitone, and `Original` goes back. Members get the
+moved chords at once. The key is remembered per song on the lead's device; the song book itself does not change.

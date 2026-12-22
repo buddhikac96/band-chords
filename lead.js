@@ -11,6 +11,17 @@
   let cur = byTitle(saved.cur) ? saved.cur : songs[0].title;
   let queue = known(saved.queue), past = known(saved.past);
 
+  // Transpose is kept per song, and dropped if the song's written key changes.
+  const keys = store.get('keys', {});
+  const shift = s => keys[s.title] && keys[s.title][0] === s.key ? keys[s.title][1] : 0;
+  const keyOf = s => Core.transposeKey(s.key, shift(s));
+  const played = s => ({ title: s.title, key: keyOf(s), text: Core.transpose(s.text, s.key, shift(s)) });
+  function setKey(n) {
+    const s = byTitle(cur); n = Core.steps(n);
+    if (n) keys[cur] = [s.key, n]; else delete keys[cur];
+    store.set('keys', keys); changed();
+  }
+
   // Members send only "I am here" with a random id. Songs and queue flow one way.
   let sid = Date.now();
   const seen = new Map();
@@ -18,7 +29,7 @@
   function broadcast() {
     if (!bus || !active) return;
     sentAt = Date.now(); seq = Math.max(seq + 1, sentAt);
-    bus.send('state', { sid, seq, song: byTitle(cur), next: queue.slice(0, 3).map(t => ({ title: t, key: byTitle(t).key })) });
+    bus.send('state', { sid, seq, song: played(byTitle(cur)), next: queue.slice(0, 3).map(t => ({ title: t, key: keyOf(byTitle(t)) })) });
   }
 
   function changed() {
@@ -31,23 +42,28 @@
     const v = $('q').value.trim().toLowerCase();
     if (!v) { $('results').innerHTML = ''; return; }
     const hits = songs.filter(s => s.title.toLowerCase().includes(v)).slice(0, 20);
-    $('results').innerHTML = hits.map(s => `<div class="row"><span class="n">${esc(s.title)} (${esc(s.key)})</span>${queue.includes(s.title) ? '<span class="mut">In queue</span>' : `<button data-add="${esc(s.title)}">Add</button>`}</div>`).join('') || '<p class="mut">No songs found</p>';
+    $('results').innerHTML = hits.map(s => `<div class="row"><span class="n">${esc(s.title)} (${esc(keyOf(s))})</span>${queue.includes(s.title) ? '<span class="mut">In queue</span>' : `<button data-add="${esc(s.title)}">Add</button>`}</div>`).join('') || '<p class="mut">No songs found</p>';
   }
 
   function draw() {
-    const s = byTitle(cur);
+    const s = played(byTitle(cur)), n = shift(byTitle(cur));
     if ($('title').dataset.t !== cur) $('pane').scrollTop = 0;
     $('title').dataset.t = cur;
     $('title').textContent = `${s.title} (${s.key})`;
+    $('key').textContent = 'Key ' + s.key + (n ? ` (${n > 0 ? '+' : ''}${n})` : '');
+    $('k0').disabled = !n;
     $('sheet').innerHTML = Core.sheetHtml(s.text);
     Core.fit($('sheet'), scale);
-    $('list').innerHTML = queue.map(t => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">&#8801;</button><span class="n">${esc(t)}</span><span class="mut">${esc(byTitle(t).key)}</span><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></div>`).join('') || '<p class="mut">Search for a song and add it.</p>';
+    $('list').innerHTML = queue.map(t => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">&#8801;</button><span class="n">${esc(t)}</span><span class="mut">${esc(keyOf(byTitle(t)))}</span><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></div>`).join('') || '<p class="mut">Search for a song and add it.</p>';
     $('go').textContent = queue.length ? 'Next: ' + queue[0] : 'Queue is empty';
     $('go').disabled = !queue.length;
     $('prev').disabled = !past.length;
     results();
   }
 
+  $('ku').onclick = () => setKey(shift(byTitle(cur)) + 1);
+  $('kd').onclick = () => setKey(shift(byTitle(cur)) - 1);
+  $('k0').onclick = () => setKey(0);
   $('q').oninput = results;
   $('results').onclick = e => { const b = e.target.closest('[data-add]'); if (b) { queue.push(b.dataset.add); $('q').value = ''; changed(); } };
   $('list').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { queue = queue.filter(t => t !== b.dataset.rm); changed(); } };

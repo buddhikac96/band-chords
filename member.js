@@ -5,7 +5,7 @@
   if (!window.BandLocal && code.length !== 8) { location.replace('index.html'); return; }
   addEventListener('hashchange', () => location.reload());
 
-  let scale = store.get('mscale', 1), song = '', next = null;
+  let scale = store.get('mscale', 1), song = '', title = '', next = null;
 
   function show(s) {
     if (!s || !s.song || typeof s.song.text !== 'string') return;
@@ -14,7 +14,10 @@
       song = id;
       $('title').textContent = `${s.song.title} (${s.song.key})`;
       $('sheet').innerHTML = Core.sheetHtml(s.song.text);
-      Core.fit($('sheet'), scale); scrollTo(0, 0);
+      Core.fit($('sheet'), scale);
+      // A key change keeps the reader's place; a new song starts at the top.
+      if (s.song.title !== title) scrollTo(0, 0); else toast('Key: ' + s.song.key);
+      title = s.song.title;
     }
     if (nx !== next) {
       const first = next === null; next = nx;
