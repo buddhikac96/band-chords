@@ -3,9 +3,9 @@
   const HEAD = /^\s*(?:\d+\.\s*)?(.+?)\s*\(([A-G][#b]?m?)\)\s*$/;
   // Raise with every release, together with ?v= in the HTML files. It is part of the
   // join link, so phones never open an older cached member page.
-  const VERSION = 10;
+  const VERSION = 11;
   const esc = s => s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-  const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
+  const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
 
   function kind(line) {
     const t = line.trim();
