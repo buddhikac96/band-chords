@@ -75,20 +75,42 @@
   });
 
   // ---- songs on this device
-  const libText = () => { $('lib').textContent = store.get('songs', null) ? `${songs.length} imported songs, saved on this device only.` : `${songs.length} sample songs. Import your chord book to use the real ones.`; };
+  const libText = () => { $('lib').textContent = store.get('songs', null) ? `${songs.length} songs saved on this device.` : `${songs.length} sample songs. Import your chord book to use the real ones.`; };
+  function useSongs(list) {
+    const dup = new Set(); songs = list.filter(s => !dup.has(s.title) && dup.add(s.title));
+    const kept = store.set('songs', songs);
+    if (!byTitle(cur)) cur = songs[0].title;
+    queue = known(queue); past = known(past);
+    changed(); libText();
+    return kept;
+  }
+
+  // The band's own book is published encrypted. The lead's private link carries
+  // the key after '#', which browsers do not send to the server.
+  async function loadBook() {
+    const given = location.hash.slice(1);
+    if (given) { store.set('bookkey', given); history.replaceState(null, '', location.pathname + location.search); }
+    const secret = store.get('bookkey', ''); if (!secret) return;
+    try {
+      const res = await fetch('songs.enc?v=' + Core.VERSION); if (!res.ok) throw Error('missing');
+      const text = (await res.text()).trim();
+      if (store.get('book', '') === text.slice(0, 32) && store.get('songs', null)) return;
+      const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const raw = bytes(text), key = await crypto.subtle.importKey('raw', bytes(secret), 'AES-GCM', false, ['decrypt']);
+      const list = Core.parseLibrary(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12))));
+      if (!list.length) throw Error('empty');
+      useSongs(list); store.set('book', text.slice(0, 32));
+      toast(`${songs.length} songs loaded`);
+    } catch { toast('Could not load the song book. Check the link and the internet.'); }
+  }
+
   $('imp').onclick = () => $('file').click();
   $('file').onchange = async () => {
     const f = $('file').files[0]; $('file').value = ''; if (!f) return;
     let list = [];
     try { list = Core.parseLibrary(await f.text()); } catch { /* reported below */ }
-    const seen = new Set(); list = list.filter(s => !seen.has(s.title) && seen.add(s.title));
     if (!list.length) { $('lib').textContent = 'No songs found in that file.'; return; }
-    songs = list;
-    const kept = store.set('songs', songs);
-    if (!byTitle(cur)) cur = songs[0].title;
-    queue = known(queue); past = known(past);
-    changed(); libText();
-    if (!kept) $('lib').textContent = 'Songs loaded, but this browser could not save them.';
+    if (!useSongs(list)) $('lib').textContent = 'Songs loaded, but this browser could not save them.';
   };
 
   // ---- join dialog
@@ -116,5 +138,5 @@
   }).then(b => { bus = b; broadcast(); });
   setInterval(() => { count(); if (Date.now() - sentAt > 2500) broadcast(); }, 3000);
 
-  draw(); Core.keepAwake();
+  draw(); loadBook(); Core.keepAwake();
 })();

@@ -3,7 +3,7 @@
   const HEAD = /^\s*(?:\d+\.\s*)?(.+?)\s*\(([A-G][#b]?m?)\)\s*$/;
   // Raise with every release, together with ?v= in the HTML files. It is part of the
   // join link, so phones never open an older cached member page.
-  const VERSION = 4;
+  const VERSION = 5;
   const esc = s => s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
 
@@ -12,7 +12,7 @@
     if (!t) return '';
     if (t.startsWith('[')) return 'h';
     if (/^\(?\|/.test(t)) return 'g';
-    const tokens = t.replace(/\s+\//g, '/').split(/\s+/).filter(x => !/^[-|.:()\/]+$/.test(x));
+    const tokens = t.replace(/[()]/g, ' ').trim().replace(/\s+\//g, '/').split(/\s+/).filter(x => !/^[-|.:()\/]+$/.test(x));
     return tokens.length && tokens.every(x => CHORD.test(x.replace(/\.+$/, ''))) ? 'c' : '';
   }
 

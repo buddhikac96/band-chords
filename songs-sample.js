@@ -1,5 +1,4 @@
-// Placeholder sheets only: this site is public, so real lyrics are never committed.
-// The lead imports the real songs, which stay on the lead's own device.
+// Placeholder sheets, shown until the lead opens the private link to the real book.
 (function () {
   const chords = { G: ['G', 'Em', 'C', 'D'], D: ['D', 'Bm', 'G', 'A'], C: ['C', 'Am', 'F', 'G'], A: ['A', 'F#m', 'D', 'E'] };
   const titles = [['Udumbara', 'G'], ['Numbe suwanda pirunu', 'D'], ['Oba themei kiya', 'D'], ['Tharu rana ridi', 'D'], ['Sihina malehi nurawe', 'G'], ['Konda kirilliye', 'G'], ['Rosa thol simbimi', 'C'], ['Sudu paravi rana', 'A'], ['Mage punchi kumari', 'A'], ['Athugala', 'G'], ['Oba gawa mama innemi', 'G'], ['Me nihanda bawa', 'G'], ['Sudu rala gal kul matha', 'C']];
