@@ -88,6 +88,11 @@
   // The band's own book is published encrypted. The lead's private link carries
   // the key after '#', which browsers do not send to the server.
   async function loadBook() {
+    if (window.BandLocal) {
+      const text = await (await fetch('songs.json')).text(), tag = text.length + ':' + text.slice(-40);
+      if (store.get('book', '') !== tag || !store.get('songs', null)) { useSongs(Core.parseLibrary(text)); store.set('book', tag); }
+      return;
+    }
     const given = location.hash.slice(1);
     if (given) { store.set('bookkey', given); history.replaceState(null, '', location.pathname + location.search); }
     const secret = store.get('bookkey', ''); if (!secret) return;
@@ -114,11 +119,19 @@
   };
 
   // ---- join dialog
-  const url = new URL(`member.html?v=${Core.VERSION}#${code}`, location.href).href;
-  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-  $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
-  $('code').textContent = code; $('url').textContent = url;
-  $('join').onclick = () => { libText(); $('dlg').showModal(); };
+  // BandLocal exists only inside the Android app, which serves members itself.
+  const local = window.BandLocal;
+  function drawJoin() {
+    const url = local ? local.url() : new URL(`member.html?v=${Core.VERSION}#${code}`, location.href).href;
+    $('code').textContent = local ? '' : code;
+    $('url').textContent = url || 'Connect this tablet to the band Wi-Fi first, or turn on its hotspot.';
+    $('qr').hidden = !url;
+    if (!url) return;
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+  }
+  if (local) setInterval(() => { if ($('dlg').open) drawJoin(); }, 2000);
+  $('join').onclick = () => { libText(); drawJoin(); $('dlg').showModal(); };
   $('close').onclick = () => $('dlg').close();
 
   // ---- connections

@@ -1,7 +1,8 @@
 (function () {
   const { store, esc, toast } = Core, $ = id => document.getElementById(id);
   const code = Core.cleanCode(location.hash.slice(1));
-  if (code.length !== 8) { location.replace('index.html'); return; }
+  // BandLocal is set when the lead's Android app serves this page; no code is needed there.
+  if (!window.BandLocal && code.length !== 8) { location.replace('index.html'); return; }
   addEventListener('hashchange', () => location.reload());
 
   let scale = store.get('mscale', 1), song = '', next = null;
