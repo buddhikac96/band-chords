@@ -12,7 +12,8 @@
   let queue = known(saved.queue), past = known(saved.past);
 
   // Members send only "I am here" with a random id. Songs and queue flow one way.
-  const sid = Date.now(), seen = new Map();
+  let sid = Date.now();
+  const seen = new Map();
   let bus = null, active = true, seq = 0, sentAt = 0;
   function broadcast() {
     if (!bus || !active) return;
@@ -20,7 +21,11 @@
     bus.send('state', { sid, seq, song: byTitle(cur), next: queue.slice(0, 3).map(t => ({ title: t, key: byTitle(t).key })) });
   }
 
-  function changed() { store.set('set', { cur, queue, past: past.slice(-50) }); draw(); broadcast(); }
+  function changed() {
+    // Whichever lead page is being used takes over from any other open one.
+    if (!active) { active = true; sid = Date.now(); net(); }
+    store.set('set', { cur, queue, past: past.slice(-50) }); draw(); broadcast();
+  }
 
   function results() {
     const v = $('q').value.trim().toLowerCase();

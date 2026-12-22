@@ -19,13 +19,18 @@
   // listen: channel names to receive. onMessage(channel, object). onLink(brokersUp).
   async function open(code, { listen, onMessage, onLink }) {
     const { key, topic } = await secrets(code);
-    const clients = BROKERS.map(url => {
+    const mine = topic + '/ping/' + b64(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/]/g, 'x');
+    const asked = []; // when each unanswered ping was sent, or 0
+    const make = (url, i) => {
+      asked[i] = 0;
       const c = mqtt.connect(url, { connectTimeout: 10000, reconnectPeriod: 2500, keepalive: 20, clean: true });
-      const link = () => onLink(clients.filter(x => x.connected).length);
-      c.on('connect', () => { c.subscribe(listen.map(ch => topic + '/' + ch)); link(); });
+      const link = () => { if (clients[i] === c) up(); };
+      const up = () => onLink(clients.filter(x => x.connected).length);
+      c.on('connect', () => { asked[i] = 0; c.subscribe([mine, ...listen.map(ch => topic + '/' + ch)]); link(); });
       c.on('close', link);
       c.on('error', () => {});
       c.on('message', async (t, payload) => {
+        if (t === mine) { if (clients[i] === c) asked[i] = 0; return; }
         const ch = t.slice(topic.length + 1);
         let msg;
         try {
@@ -35,7 +40,22 @@
         onMessage(ch, msg);
       });
       return c;
+    };
+    const clients = [];
+    BROKERS.forEach((url, i) => { clients[i] = make(url, i); });
+
+    // After a phone sleeps or changes network a socket can look open but carry
+    // nothing. Each one must echo our own ping, or it is thrown away and reopened.
+    const check = limit => clients.forEach((c, i) => {
+      if (!c.connected) return;
+      if (asked[i] && Date.now() - asked[i] > limit) {
+        clients[i] = make(BROKERS[i], i); c.end(true);
+        onLink(clients.filter(x => x.connected).length);
+      } else { asked[i] = asked[i] || Date.now(); c.publish(mine, '1'); }
     });
+    setInterval(() => check(7500), 4000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(5000); });
+    addEventListener('online', () => check(2000));
     return {
       async send(ch, obj) {
         const iv = crypto.getRandomValues(new Uint8Array(12));
