@@ -3,7 +3,7 @@
   const HEAD = /^\s*(?:\d+\.\s*)?(.+?)\s*\(([A-G][#b]?m?)\)\s*$/;
   // Raise with every release, together with ?v= in the HTML files. It is part of the
   // join link, so phones never open an older cached member page.
-  const VERSION = 15;
+  const VERSION = 16;
   const esc = s => s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M)?\d*(?:b\d+|#\d+)?(?:sus\d)?(?:\/[A-G][#b]?m?\d*)*$/;
 
@@ -106,11 +106,22 @@
     return out.join('\n');
   }
 
+  // The text stays "Title (Key)"; only the key is coloured.
+  const titleHtml = s => `${esc(s.title)} <span>(${esc(s.key)})</span>`;
   const sheetHtml = text => text.split('\n').map(l => `<span class="${kind(l)}">${esc(l) || ' '}</span>`).join('');
 
+  // Words only, in readable type: [Chorus] becomes a small label, and long lines wrap.
+  const lyricsHtml = text => text.split('\n').map(l => kind(l) === 'h' ? `<span class="h">${esc(l.trim().replace(/^\[|\]$/g, ''))}</span>` : `<span>${esc(l)}</span>`).join('');
+
+  // Width of one letter of the sheet's font, for a 1px font. Fonts differ between devices.
+  function wide(el) {
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = '700 100px ' + getComputedStyle(el).fontFamily;
+    return c.measureText('MMMMMMMMMM').width / 1000 || .605;
+  }
   function fit(el, scale) {
     const longest = Math.max(12, ...el.textContent.length ? [...el.children].map(s => s.textContent.length) : [12]);
-    const base = Math.min(22, Math.max(12, el.clientWidth / (0.605 * (longest + 1))));
+    const base = Math.min(22, Math.max(12, el.clientWidth / (wide(el) * (longest + 1))));
     el.style.fontSize = (base * scale).toFixed(1) + 'px';
   }
 
@@ -132,6 +143,39 @@
     clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 3000);
   }
 
+  // ---- icons: <i data-i="name"></i> in the HTML, or Core.icon(name)
+  const ICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+    top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    grip: '<path d="M5 9h14M5 15h14"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+    search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+    people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/>',
+    share: '<path d="M12 15V4M8 7.5 12 3.5l4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>',
+    undo: '<path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/>',
+    back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', next: '<path d="M5 12h14M13 6l6 6-6 6"/>', chev: '<path d="M6 15l6-6 6 6"/>'
+  };
+  const icon = n => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+  const icons = () => document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = icon(e.dataset.i); });
+
+  // Follows the device's light or dark setting until the switch is used; then this device remembers the choice.
+  function theme(btn) {
+    const root = document.documentElement, mq = matchMedia('(prefers-color-scheme: dark)');
+    const bar = document.head.appendChild(document.createElement('meta')); bar.name = 'theme-color';
+    const dark = () => root.dataset.theme ? root.dataset.theme === 'dark' : mq.matches;
+    const paint = () => {
+      const to = dark() ? 'light' : 'dark';
+      btn.innerHTML = icon(dark() ? 'sun' : 'moon'); btn.title = `Switch to ${to} mode`; btn.setAttribute('aria-label', btn.title);
+      bar.content = getComputedStyle(document.body).backgroundColor;
+    };
+    const load = () => { const t = store.get('theme', ''); if (t === 'dark' || t === 'light') root.dataset.theme = t; else delete root.dataset.theme; paint(); };
+    btn.onclick = () => { root.dataset.theme = dark() ? 'light' : 'dark'; store.set('theme', root.dataset.theme); paint(); };
+    mq.onchange = paint; addEventListener('storage', e => { if (e.key === 'bc-theme') load(); });
+    load();
+  }
+
   function keepAwake() {
     const ask = () => { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); };
     ask();
@@ -139,6 +183,6 @@
     document.addEventListener('click', ask, { once: true });
   }
 
-  const api = { VERSION, esc, kind, parseSong, parseLibrary, steps, transposeKey, transpose, sheetHtml, fit, newCode, cleanCode, store, toast, keepAwake };
+  const api = { VERSION, esc, kind, parseSong, parseLibrary, steps, transposeKey, transpose, titleHtml, sheetHtml, lyricsHtml, fit, newCode, cleanCode, store, toast, icon, icons, theme, keepAwake };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

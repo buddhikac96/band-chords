@@ -9,7 +9,7 @@
   const byTitle = t => songs.find(s => s.title === t);
   const known = list => (list || []).filter(byTitle);
   let cur = byTitle(saved.cur) ? saved.cur : songs[0].title;
-  let queue = known(saved.queue), past = known(saved.past);
+  let queue = known(saved.queue), past = known(saved.past), sets = store.get('sets', []), lyrics = store.get('lyrics', {});
 
   // Transpose is kept per song, and dropped if the song's written key changes.
   const keys = store.get('keys', {});
@@ -29,7 +29,7 @@
   function broadcast() {
     if (!bus || !active) return;
     sentAt = Date.now(); seq = Math.max(seq + 1, sentAt);
-    bus.send('state', { sid, seq, song: played(byTitle(cur)), next: queue.slice(0, 3).map(t => ({ title: t, key: keyOf(byTitle(t)) })) });
+    bus.send('state', { sid, seq, song: { ...played(byTitle(cur)), si: lyrics[cur] || '' }, next: queue.slice(0, 3).map(t => ({ title: t, key: keyOf(byTitle(t)) })) });
   }
 
   function changed() {
@@ -41,22 +41,23 @@
   function results() {
     const v = $('q').value.trim().toLowerCase();
     if (!v) { $('results').innerHTML = ''; return; }
-    const hits = songs.filter(s => s.title.toLowerCase().includes(v)).slice(0, 20);
+    const at = s => s.title.toLowerCase().indexOf(v), rank = s => at(s) === 0 ? 0 : s.title.toLowerCase().includes(' ' + v) ? 1 : 2;
+    const hits = songs.filter(s => at(s) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, 20);
     $('results').innerHTML = hits.map(s => `<div class="row"><span class="n">${esc(s.title)} (${esc(keyOf(s))})</span>${queue.includes(s.title) ? '<span class="mut">In queue</span>' : `<button data-add="${esc(s.title)}">Add</button>`}</div>`).join('') || '<p class="mut">No songs found</p>';
   }
 
-  const TOP = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>';
   function draw() {
     const s = played(byTitle(cur)), n = shift(byTitle(cur));
-    if ($('title').dataset.t !== cur) $('pane').scrollTop = 0;
+    if ($('title').dataset.t !== cur) { $('pane').scrollTop = 0; if ($('title').dataset.t) scrollTo(0, 0); }
     $('title').dataset.t = cur;
-    $('title').textContent = `${s.title} (${s.key})`;
+    $('title').innerHTML = Core.titleHtml(s);
     $('key').textContent = 'Key ' + s.key + (n ? ` (${n > 0 ? '+' : ''}${n})` : '');
     $('k0').disabled = !n;
     $('sheet').innerHTML = Core.sheetHtml(s.text);
     Core.fit($('sheet'), scale);
-    $('list').innerHTML = queue.map((t, i) => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">&#8801;</button><span class="n">${esc(t)}</span><span class="mut">${esc(keyOf(byTitle(t)))}</span><button class="icon" data-top="${esc(t)}" aria-label="Move ${esc(t)} to top" title="Move to top"${i ? '' : ' disabled'}>${TOP}</button><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></div>`).join('') || '<p class="mut">Search for a song and add it.</p>';
-    $('go').textContent = queue.length ? 'Next: ' + queue[0] : 'Queue is empty';
+    $('list').innerHTML = queue.map((t, i) => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">${Core.icon('grip')}</button><span class="n">${esc(t)}</span><span class="k">${esc(keyOf(byTitle(t)))}</span><button class="icon" data-top="${esc(t)}" aria-label="Move ${esc(t)} to top" title="Move to top"${i ? '' : ' disabled'}>${Core.icon('top')}</button><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}" title="Remove">${Core.icon('x')}</button></div>`).join('') || `<p class="none">${sets.length ? 'Search for a song, or load a session.' : 'Search for a song and add it.'}</p>`;
+    $('qn').textContent = queue.length || '';
+    $('go').innerHTML = queue.length ? `<span>Next: ${esc(queue[0])}</span>${Core.icon('next')}` : '<span>Queue is empty</span>';
     $('go').disabled = !queue.length;
     $('prev').disabled = !past.length;
     results();
@@ -66,7 +67,11 @@
   $('kd').onclick = () => setKey(shift(byTitle(cur)) - 1);
   $('k0').onclick = () => setKey(0);
   $('q').oninput = results;
-  $('results').onclick = e => { const b = e.target.closest('[data-add]'); if (b) { queue.push(b.dataset.add); $('q').value = ''; changed(); } };
+  $('results').onclick = e => { const b = e.target.closest('[data-add]'); if (b) { queue.push(b.dataset.add); $('q').value = ''; changed(); toast(`${b.dataset.add} added to the queue`); } };
+  $('q').onkeydown = e => {
+    if (e.key === 'Escape') { $('q').value = ''; results(); }
+    if (e.key === 'Enter') { const b = $('results').querySelector('.row:first-child [data-add]'); if (b) b.click(); }
+  };
   $('list').onclick = e => {
     const b = e.target.closest('[data-rm],[data-top]'); if (!b) return;
     const t = b.dataset.top || b.dataset.rm, rest = queue.filter(x => x !== t);
@@ -146,7 +151,7 @@
   };
 
   // ---- ready-made sessions: [{ name, songs: [title, ...] }], published like the book
-  let sets = store.get('sets', []), sure = -1;
+  let sure = -1;
   function drawSets() {
     $('sets').hidden = !sets.length;
     $('setlist').innerHTML = sets.map((x, i) => {
@@ -158,8 +163,16 @@
     if (!window.BandLocal && !store.get('bookkey', '')) return;
     try {
       const list = JSON.parse(window.BandLocal ? await (await fetch('sets.json')).text() : await decrypt(await getEnc('sets.enc')));
-      sets = list.filter(x => typeof x.name === 'string' && Array.isArray(x.songs)); store.set('sets', sets); drawSets();
+      sets = list.filter(x => typeof x.name === 'string' && Array.isArray(x.songs)); store.set('sets', sets); drawSets(); if (!queue.length) draw();
     } catch { /* the sessions saved on this device stay in use */ }
+  }
+  // ---- Sinhala lyrics: { title: text }, published like the book and sent along with each song
+  async function loadLyrics() {
+    if (!window.BandLocal && !store.get('bookkey', '')) return;
+    try {
+      const o = JSON.parse(window.BandLocal ? await (await fetch('lyrics.json')).text() : await decrypt(await getEnc('lyrics.enc')));
+      lyrics = Object.fromEntries(Object.entries(o).filter(x => typeof x[1] === 'string')); store.set('lyrics', lyrics); broadcast();
+    } catch { /* the lyrics saved on this device stay in use */ }
   }
   $('sets').onclick = () => { sure = -1; drawSets(); $('setdlg').showModal(); };
   $('setclose').onclick = () => $('setdlg').close();
@@ -174,23 +187,40 @@
   // ---- join dialog
   // BandLocal exists only inside the Android app, which serves members itself.
   const local = window.BandLocal;
+  const joinUrl = () => local ? local.url() : new URL(`member.html?v=${Core.VERSION}#${code}`, location.href).href;
   function drawJoin() {
-    const url = local ? local.url() : new URL(`member.html?v=${Core.VERSION}#${code}`, location.href).href;
+    const url = joinUrl();
     $('code').textContent = local ? '' : code;
     $('url').textContent = url || 'Connect this tablet to the band Wi-Fi first, or turn on its hotspot.';
-    $('qr').hidden = !url;
+    $('qr').hidden = $('send').hidden = !url;
     if (!url) return;
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
   }
   if (local) setInterval(() => { if ($('dlg').open) drawJoin(); }, 2000);
   $('join').onclick = () => { libText(); drawJoin(); $('dlg').showModal(); };
+  // The link can also go to members by SMS or chat, for phones that cannot scan.
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* try the older way */ }
+    const t = document.createElement('textarea'); t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;opacity:0';
+    $('dlg').append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch { /* reported by the button */ }
+    t.remove(); return ok;
+  }
+  let copied;
+  $('copy').onclick = async () => {
+    const ok = await copyText(joinUrl());
+    $('copyt').textContent = ok ? 'Link copied' : 'Hold the link to copy';
+    clearTimeout(copied); copied = setTimeout(() => { $('copyt').textContent = 'Copy link'; }, 2500);
+  };
+  $('share').hidden = !navigator.share;
+  $('share').onclick = () => navigator.share({ title: 'Band Chords', text: 'Join the band:', url: joinUrl() }).catch(() => {});
   $('close').onclick = () => $('dlg').close();
 
   // ---- connections
   let up = 0;
-  const count = () => { const now = Date.now(); seen.forEach((t, id) => { if (now - t > 14000) seen.delete(id); }); $('join').textContent = 'Members: ' + seen.size; };
-  const net = () => { $('net').textContent = !active ? 'Lead is open in another tab' : up ? 'Ready' : 'No connection'; };
+  const count = () => { const now = Date.now(); seen.forEach((t, id) => { if (now - t > 14000) seen.delete(id); }); $('count').textContent = 'Members: ' + seen.size; };
+  const net = () => { $('net').textContent = !active ? 'Lead is open in another tab' : up ? 'Ready' : 'No connection'; $('net').className = 'dot ' + (active && up ? 'live' : 'bad'); };
   Sync.open(code, {
     listen: ['here', 'state'],
     onLink: n => { up = n; net(); if (n) broadcast(); },
@@ -204,5 +234,8 @@
   }).then(b => { bus = b; broadcast(); });
   setInterval(() => { count(); if (Date.now() - sentAt > 2500) broadcast(); }, 3000);
 
-  draw(); drawSets(); loadBook(); loadSets(); Core.keepAwake();
+  // A tap outside a dialog closes it.
+  for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
+
+  Core.icons(); Core.theme($('theme')); draw(); drawSets(); loadBook(); loadSets(); loadLyrics(); Core.keepAwake();
 })();

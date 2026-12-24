@@ -1,15 +1,21 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>Band Chords</title><link rel="stylesheet" href="app.css?v=15"></head>
+<meta name="robots" content="noindex"><title>Band Chords</title><link rel="stylesheet" href="app.css?v=16">
+<script>try{var t=JSON.parse(localStorage.getItem('bc-theme'));if(t)document.documentElement.dataset.theme=t}catch(e){}</script></head>
 <body><main class="home">
-<h1>Band Chords</h1>
-<a class="go" href="lead.html?v=15">I am the lead</a>
-<div><label for="c" class="lbl">Join as a member</label>
-<form id="f"><input id="c" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Code from the lead"><button>Join</button></form>
-<p class="mut" id="e" role="alert"></p></div>
-</main>
-<script src="core.js?v=15"></script>
+<header class="cover"><button id="theme" class="sq"></button>
+<pre aria-hidden="true">| G  | -  | Em | -  |
+| Am | -  | D  | -  |</pre>
+<h1>Band Chords</h1><p>The whole band on the same song.</p></header>
+<div class="ways">
+<section><h2><label for="c">Join as a member</label></h2><p class="mut">Scan the QR code on the lead's screen, or type the code under it.</p>
+<form id="f"><input id="c" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="8-character code"><button class="go">Join</button></form>
+<p class="mut" id="e" role="alert"></p></section>
+<section><h2>Lead the band</h2><p class="mut">Choose the songs. Every member's screen follows.</p><a href="lead.html?v=16">Open the lead screen</a></section>
+</div></main>
+<script src="core.js?v=16"></script>
 <script>
+Core.icons(); Core.theme(document.getElementById('theme'));
 document.getElementById('f').onsubmit = e => {
   e.preventDefault();
   const c = Core.cleanCode(document.getElementById('c').value);

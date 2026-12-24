@@ -5,31 +5,55 @@
   if (!window.BandLocal && code.length !== 8) { location.replace('index.html'); return; }
   addEventListener('hashchange', () => location.reload());
 
-  let scale = store.get('mscale', 1), song = '', title = '', next = null;
+  let scale = store.get('mscale', 1), lscale = store.get('lscale', 1), words = store.get('view', '') === 'lyrics', now = null, song = '', title = '', next = null, soon = 'Next songs';
+  const label = () => { $('nxt').textContent = $('next').hidden ? soon : 'Close'; };
+
+  // Each member picks chords or Sinhala lyrics; the choice stays on this device.
+  const reading = () => words && !!now && !!now.si;
+  function size(d) {
+    const next = v => Math.min(2, Math.max(.6, +(v + d).toFixed(1)));
+    if (reading()) { lscale = next(lscale); store.set('lscale', lscale); } else { scale = next(scale); store.set('mscale', scale); }
+    fit();
+  }
+  function fit() {
+    const el = $('sheet');
+    if (reading()) el.style.fontSize = (Math.min(30, Math.max(20, el.clientWidth / 17)) * lscale).toFixed(1) + 'px'; else Core.fit(el, scale);
+  }
+  function sheet() {
+    if (!now) return;
+    $('sheet').className = reading() ? 'sheet words' : 'sheet';
+    $('sheet').innerHTML = reading() ? Core.lyricsHtml(now.si) : Core.sheetHtml(now.text);
+    $('none').hidden = !words || reading();
+    fit();
+  }
+  $('ly').onclick = () => {
+    const page = document.documentElement, at = scrollY / Math.max(1, page.scrollHeight - innerHeight);
+    words = !words; store.set('view', words ? 'lyrics' : 'chords'); pressed(); sheet();
+    scrollTo(0, at * (page.scrollHeight - innerHeight));
+  };
+  const pressed = () => $('ly').setAttribute('aria-pressed', words);
 
   function show(s) {
     if (!s || !s.song || typeof s.song.text !== 'string') return;
     const id = JSON.stringify(s.song), nx = JSON.stringify(s.next);
     if (id !== song) {
-      song = id;
-      $('title').textContent = `${s.song.title} (${s.song.key})`;
-      $('sheet').innerHTML = Core.sheetHtml(s.song.text);
-      Core.fit($('sheet'), scale);
+      const was = now; song = id; now = s.song;
+      $('title').innerHTML = Core.titleHtml(now); $('wait').hidden = true;
+      sheet();
       // A key change keeps the reader's place; a new song starts at the top.
-      if (s.song.title !== title) scrollTo(0, 0); else toast('Key: ' + s.song.key);
-      title = s.song.title;
+      if (now.title !== title) scrollTo(0, 0); else if (now.key !== was.key) toast('Key: ' + now.key);
+      title = now.title;
     }
     if (nx !== next) {
-      const first = next === null; next = nx;
-      $('next').innerHTML = '<b>Next songs</b>' + (s.next.length ? '<ol>' + s.next.map(n => `<li>${esc(n.title)} (${esc(n.key)})</li>`).join('') + '</ol>' : '<p class="mut">Queue is empty</p>');
-      if (!first) toast(s.next.length ? 'Up next: ' + s.next[0].title : 'Queue is empty');
+      next = nx; soon = s.next.length ? 'Next: ' + s.next[0].title : 'Queue is empty';
+      $('next').innerHTML = '<b>Next songs</b>' + (s.next.length ? '<ol>' + s.next.map(n => `<li><span>${esc(n.title)}</span><b class="k">${esc(n.key)}</b></li>`).join('') + '</ol>' : '<p class="mut">Queue is empty</p>');
+      label();
     }
   }
 
-  $('nx').onclick = () => { const open = $('next').hidden; $('next').hidden = !open; $('nx').textContent = open ? 'Close' : 'Next 3'; $('nx').setAttribute('aria-expanded', open); };
-  const size = d => { scale = Math.min(2, Math.max(.6, +(scale + d).toFixed(1))); store.set('mscale', scale); Core.fit($('sheet'), scale); };
+  $('nx').onclick = () => { const open = $('next').hidden; $('next').hidden = !open; label(); $('nx').setAttribute('aria-expanded', open); };
   $('up').onclick = () => size(.1); $('dn').onclick = () => size(-.1);
-  addEventListener('resize', () => Core.fit($('sheet'), scale));
+  addEventListener('resize', () => { if (now) fit(); });
 
   // The lead repeats its state every few seconds. If it goes quiet the last song
   // stays on screen and the status says why.
@@ -37,8 +61,9 @@
   let bus = null, up = 0, heard = 0, seq = 0;
   function status() {
     const live = up && Date.now() - heard < 10000;
-    $('stat').textContent = live ? 'Live' : !up ? (Date.now() - t0 < 6000 ? 'Connecting...' : 'No connection') : Date.now() - t0 < 6000 ? 'Connecting...' : 'Lead is not online';
-    $('stat').className = live ? '' : 'bad';
+    const wait = !live && Date.now() - t0 < 6000;
+    $('stat').textContent = live ? 'Live' : wait ? 'Connecting...' : up ? 'Lead is not online' : 'No connection';
+    $('stat').className = 'dot ' + (live ? 'live' : wait ? '' : 'bad');
   }
   const hello = () => { if (bus && up) bus.send('here', { id }); };
   Sync.open(code, {
@@ -48,5 +73,5 @@
   }).then(b => { bus = b; hello(); });
   setInterval(() => { status(); hello(); }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { status(); hello(); } });
-  Core.keepAwake();
+  pressed(); Core.icons(); Core.theme($('theme')); Core.keepAwake();
 })();
