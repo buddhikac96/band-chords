@@ -36,9 +36,12 @@ h2.song{font-size:22px;overflow-wrap:anywhere}
 .row{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--line)}
 .row .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon{border:0;background:transparent;min-width:44px;padding:0;font-size:20px;color:var(--mut)}
+.icon svg{display:block;margin:auto}
 .grip{touch-action:none;cursor:grab}
 .row.drag{background:var(--bg);outline:2px solid var(--ch);outline-offset:-2px}
 .lbl{font-weight:600;margin:12px 0 2px}
+.qh{margin:10px 0 2px;flex:none}.qh .lbl{margin:0}
+#setdlg{width:420px}#setlist{text-align:left;margin-top:8px}#setlist .n{white-space:normal;padding:8px 0}#setlist small{display:block}#setlist button{flex:none}
 .move{display:flex;gap:8px;margin-top:10px}
 .move .go{flex:1;min-height:60px;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .move button{min-height:60px}

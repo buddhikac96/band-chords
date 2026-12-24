@@ -45,6 +45,7 @@
     $('results').innerHTML = hits.map(s => `<div class="row"><span class="n">${esc(s.title)} (${esc(keyOf(s))})</span>${queue.includes(s.title) ? '<span class="mut">In queue</span>' : `<button data-add="${esc(s.title)}">Add</button>`}</div>`).join('') || '<p class="mut">No songs found</p>';
   }
 
+  const TOP = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>';
   function draw() {
     const s = played(byTitle(cur)), n = shift(byTitle(cur));
     if ($('title').dataset.t !== cur) $('pane').scrollTop = 0;
@@ -54,7 +55,7 @@
     $('k0').disabled = !n;
     $('sheet').innerHTML = Core.sheetHtml(s.text);
     Core.fit($('sheet'), scale);
-    $('list').innerHTML = queue.map(t => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">&#8801;</button><span class="n">${esc(t)}</span><span class="mut">${esc(keyOf(byTitle(t)))}</span><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></div>`).join('') || '<p class="mut">Search for a song and add it.</p>';
+    $('list').innerHTML = queue.map((t, i) => `<div class="row" data-t="${esc(t)}"><button class="icon grip" aria-label="Drag ${esc(t)}">&#8801;</button><span class="n">${esc(t)}</span><span class="mut">${esc(keyOf(byTitle(t)))}</span><button class="icon" data-top="${esc(t)}" aria-label="Move ${esc(t)} to top" title="Move to top"${i ? '' : ' disabled'}>${TOP}</button><button class="icon" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></div>`).join('') || '<p class="mut">Search for a song and add it.</p>';
     $('go').textContent = queue.length ? 'Next: ' + queue[0] : 'Queue is empty';
     $('go').disabled = !queue.length;
     $('prev').disabled = !past.length;
@@ -66,7 +67,11 @@
   $('k0').onclick = () => setKey(0);
   $('q').oninput = results;
   $('results').onclick = e => { const b = e.target.closest('[data-add]'); if (b) { queue.push(b.dataset.add); $('q').value = ''; changed(); } };
-  $('list').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { queue = queue.filter(t => t !== b.dataset.rm); changed(); } };
+  $('list').onclick = e => {
+    const b = e.target.closest('[data-rm],[data-top]'); if (!b) return;
+    const t = b.dataset.top || b.dataset.rm, rest = queue.filter(x => x !== t);
+    queue = b.dataset.top ? [t, ...rest] : rest; changed();
+  };
   $('go').onclick = () => { if (queue.length) { past.push(cur); cur = queue.shift(); changed(); } };
   $('prev').onclick = () => { if (past.length) { queue = [cur, ...queue.filter(t => t !== cur)]; cur = past.pop(); queue = queue.filter(t => t !== cur); changed(); } };
   const size = d => { scale = Math.min(2, Math.max(.6, +(scale + d).toFixed(1))); store.set('scale', scale); Core.fit($('sheet'), scale); };
@@ -103,6 +108,15 @@
 
   // The band's own book is published encrypted. The lead's private link carries
   // the key after '#', which browsers do not send to the server.
+  async function getEnc(name) {
+    const res = await fetch(name + '?v=' + Core.VERSION); if (!res.ok) throw Error('missing');
+    return (await res.text()).trim();
+  }
+  async function decrypt(text) {
+    const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const raw = bytes(text), key = await crypto.subtle.importKey('raw', bytes(store.get('bookkey', '')), 'AES-GCM', false, ['decrypt']);
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12)));
+  }
   async function loadBook() {
     if (window.BandLocal) {
       const text = await (await fetch('songs.json')).text(), tag = text.length + ':' + text.slice(-40);
@@ -111,14 +125,11 @@
     }
     const given = location.hash.slice(1);
     if (given) { store.set('bookkey', given); history.replaceState(null, '', location.pathname + location.search); }
-    const secret = store.get('bookkey', ''); if (!secret) return;
+    if (!store.get('bookkey', '')) return;
     try {
-      const res = await fetch('songs.enc?v=' + Core.VERSION); if (!res.ok) throw Error('missing');
-      const text = (await res.text()).trim();
+      const text = await getEnc('songs.enc');
       if (store.get('book', '') === text.slice(0, 32) && store.get('songs', null)) return;
-      const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-      const raw = bytes(text), key = await crypto.subtle.importKey('raw', bytes(secret), 'AES-GCM', false, ['decrypt']);
-      const list = Core.parseLibrary(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12))));
+      const list = Core.parseLibrary(await decrypt(text));
       if (!list.length) throw Error('empty');
       useSongs(list); store.set('book', text.slice(0, 32));
       toast(`${songs.length} songs loaded`);
@@ -132,6 +143,32 @@
     try { list = Core.parseLibrary(await f.text()); } catch { /* reported below */ }
     if (!list.length) { $('lib').textContent = 'No songs found in that file.'; return; }
     if (!useSongs(list)) $('lib').textContent = 'Songs loaded, but this browser could not save them.';
+  };
+
+  // ---- ready-made sessions: [{ name, songs: [title, ...] }], published like the book
+  let sets = store.get('sets', []), sure = -1;
+  function drawSets() {
+    $('sets').hidden = !sets.length;
+    $('setlist').innerHTML = sets.map((x, i) => {
+      const have = known(x.songs).length, gone = x.songs.filter(t => !byTitle(t));
+      return `<div class="row"><span class="n">${esc(x.name)}<small class="mut">${have} songs${gone.length ? `. Not in the book: ${esc(gone.join(', '))}` : ''}</small></span><button data-set="${i}"${sure === i ? ' class="go"' : ''}${have ? '' : ' disabled'}>${sure === i ? 'Replace queue?' : 'Load'}</button></div>`;
+    }).join('');
+  }
+  async function loadSets() {
+    if (!window.BandLocal && !store.get('bookkey', '')) return;
+    try {
+      const list = JSON.parse(window.BandLocal ? await (await fetch('sets.json')).text() : await decrypt(await getEnc('sets.enc')));
+      sets = list.filter(x => typeof x.name === 'string' && Array.isArray(x.songs)); store.set('sets', sets); drawSets();
+    } catch { /* the sessions saved on this device stay in use */ }
+  }
+  $('sets').onclick = () => { sure = -1; drawSets(); $('setdlg').showModal(); };
+  $('setclose').onclick = () => $('setdlg').close();
+  $('setlist').onclick = e => {
+    const b = e.target.closest('[data-set]'); if (!b) return;
+    const i = +b.dataset.set;
+    if (queue.length && sure !== i) { sure = i; drawSets(); return; }
+    queue = known(sets[i].songs); changed(); $('list').scrollTop = 0; $('setdlg').close();
+    toast(`${sets[i].name} loaded`);
   };
 
   // ---- join dialog
@@ -167,5 +204,5 @@
   }).then(b => { bus = b; broadcast(); });
   setInterval(() => { count(); if (Date.now() - sentAt > 2500) broadcast(); }, 3000);
 
-  draw(); loadBook(); Core.keepAwake();
+  draw(); drawSets(); loadBook(); loadSets(); Core.keepAwake();
 })();

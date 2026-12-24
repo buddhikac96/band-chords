@@ -11,7 +11,7 @@ derived from the room code. It needs internet, but members can be on any network
 
 The band's song book is `songs.enc`, encrypted; the lead opens a private link that
 carries the key. Without it the app shows placeholder sheets. The lead can also
-load a book from a file (Members > Import songs).
+load a book from a file (Members > Import songs). Ready-made queues (Sessions) are in `sets.enc`, encrypted with the same key.
 
 Libraries in `vendor/`: MQTT.js and qrcode-generator, both MIT.
 

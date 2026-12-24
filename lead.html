@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>Lead - Band Chords</title><link rel="stylesheet" href="app.css?v=14"></head>
+<meta name="robots" content="noindex"><title>Lead - Band Chords</title><link rel="stylesheet" href="app.css?v=15"></head>
 <body><div class="lead">
 <main class="pane" id="pane"><h2 class="song" id="title"></h2>
   <div class="tools keys"><button id="kd" aria-label="Key down">&#8722;</button><b id="key" role="status"></b><button id="ku" aria-label="Key up">+</button><button id="k0">Original</button></div><div class="sheet" id="sheet"></div></main>
@@ -9,7 +9,7 @@
     <button id="dn" aria-label="Smaller text">A-</button><button id="up" aria-label="Bigger text">A+</button></div>
   <input id="q" type="search" placeholder="Search songs to add" aria-label="Search songs" autocomplete="off">
   <div id="results"></div>
-  <div class="lbl">Queue</div>
+  <div class="tools qh"><div class="lbl">Queue</div><span class="sp"></span><button id="sets" hidden>Sessions</button></div>
   <div id="list"></div>
   <div class="move"><button id="prev">Previous</button><button id="go" class="go"></button></div>
 </aside></div>
@@ -17,6 +17,8 @@
 <hr style="border:0;border-top:1px solid var(--line)">
 <p class="mut" id="lib"></p><input type="file" id="file" accept=".html,.htm,.txt,.json" hidden>
 <div class="tools" style="justify-content:center;margin:0"><button id="imp">Import songs</button><button id="close" class="go">Done</button></div></dialog>
+<dialog id="setdlg"><h2>Sessions</h2><div id="setlist"></div>
+<div class="tools" style="justify-content:center;margin:14px 0 0"><button id="setclose">Close</button></div></dialog>
 <div id="toast" role="status"></div>
-<script src="vendor/mqtt.min.js?v=14"></script><script src="vendor/qrcode.js?v=14"></script>
-<script src="songs-sample.js?v=14"></script><script src="core.js?v=14"></script><script src="sync.js?v=14"></script><script src="lead.js?v=14"></script></body></html>
+<script src="vendor/mqtt.min.js?v=15"></script><script src="vendor/qrcode.js?v=15"></script>
+<script src="songs-sample.js?v=15"></script><script src="core.js?v=15"></script><script src="sync.js?v=15"></script><script src="lead.js?v=15"></script></body></html>
